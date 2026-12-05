@@ -112,7 +112,7 @@ em.low{color:var(--hot)}
 .tg.on{background:#3a4d14}.tg.on i{left:25px;background:var(--acc)}
 .file{position:relative;overflow:hidden}
 .file input{position:absolute;inset:0;opacity:0}
-.sig{text-align:center;color:#4a5370;font:12px monospace;margin:20px 0}
+.sig{text-align:center;color:#4a5370;font:12px/1.8 monospace;margin:20px 0}
 
 /* sheet */
 #sheet{position:fixed;inset:0;z-index:50;display:none}
@@ -123,8 +123,10 @@ em.low{color:var(--hot)}
 .grab{width:44px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 10px}
 .sbox p{margin:10px 0;color:#d4d9e6}
 .sbox .tip{color:var(--hot);font-size:14px}
-.anim{background:#111522;border-radius:16px;margin:12px 0;aspect-ratio:220/160}
-.anim svg{width:100%;height:100%;display:block}
-.anim .hot{animation:glow 2.6s ease-in-out infinite}
-@keyframes glow{50%{opacity:.75}}
+.pics{position:relative;background:#fff;border-radius:18px;margin:12px 0;aspect-ratio:268/275;max-height:46vh;width:100%;overflow:hidden}
+.pics img{position:absolute;inset:6%;width:88%;height:88%;object-fit:contain}
+.pics img.b{animation:flip 3.2s ease-in-out infinite}
+@keyframes flip{0%,30%{opacity:0}45%,80%{opacity:1}95%,100%{opacity:0}}
+.pics span{position:absolute;left:10px;bottom:8px;font-size:12px;color:#6b7290;background:#fffc;border-radius:8px;padding:2px 8px}
+.sig a{color:inherit}
 .row .stp{flex:none;width:150px}

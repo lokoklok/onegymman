@@ -242,7 +242,7 @@ function vSettings() {
     <label class="ghost wide file">Загрузить копию из файла<input type="file" accept="application/json,.json" id="impF"></label>
     <button class="ghost wide danger" data-act="reset">${S.confirm === 'reset' ? 'Точно стереть всё?' : 'Стереть все данные'}</button>
   </section>
-  <div class="sig">&lt;by IliyaZamxsh/&gt; · v1</div>`;
+  <div class="sig">Иллюстрации: <a href="https://github.com/everkinetic/data">Everkinetic</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a><br>&lt;by IliyaZamxsh/&gt; · v2</div>`;
 }
 
 /* ---------- sheets ---------- */
@@ -252,17 +252,17 @@ function openSheet(html, after) {
   sh.classList.add('on');
   if (after) after(sh);
 }
-function closeSheet() { const sh = $('#sheet'); sh.querySelectorAll('.anim').forEach(Anim.stop); sh.classList.remove('on'); sh.innerHTML = ''; S.confirm = null; }
+function closeSheet() { const sh = $('#sheet'); sh.classList.remove('on'); sh.innerHTML = ''; S.confirm = null; }
 
 function infoSheet(id) {
   const e = EXMAP[id];
   const hist = []; for (const w of [...D().workouts].reverse()) { const x = w.ex.find(x => x.id === id); if (x) hist.push({ t: w.start, v: e.type === 'kg' ? Math.max(...x.sets.map(s => s.w)) : Math.max(...x.sets.map(s => s.r)), sets: x.sets }); }
   openSheet(`<h2>${esc(e.name)}</h2><div class="mut">${GROUPS[e.g]} · ${esc(e.eq)}</div>
-    <div class="anim"></div>
+    ${e.img ? `<div class="pics"><img src="img/${e.img}a.svg" alt=""><img class="b" src="img/${e.img}b.svg" alt="">${e.sim ? '<span>похожее упражнение</span>' : ''}</div>` : ''}
     <p>${esc(e.how)}</p><p class="tip">${esc(e.tip)}</p>
     ${hist.length > 1 ? `<h3>Прогресс</h3>${chart(hist.map(h => ({ x: h.t, y: h.v })), e.type === 'kg' ? 'кг' : e.type === 'time' ? 'с' : 'раз')}` : ''}
     ${hist.length ? `<h3>Последние</h3>${hist.slice(-5).reverse().map(h => `<div class="row"><span>${dateStr(h.t)}</span><b>${h.sets.map(s => (e.type === 'kg' ? num(s.w) + '×' : '') + s.r).join('  ')}</b></div>`).join('')}` : ''}`,
-    sh => { const a = sh.querySelector('.anim'); if (!Anim.mount(a, id)) a.remove(); });
+  );
 }
 function pickSheet(title, ids, act, i) {
   openSheet(`<h2>${title}</h2>` + Object.entries(GROUPS).map(([g, n]) => {

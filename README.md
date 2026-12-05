@@ -6,3 +6,5 @@
 Данные хранятся только в телефоне (localStorage). Копия — через «Настройки → Сохранить копию в файл».
 
 <by IliyaZamxsh/>
+
+Иллюстрации упражнений — [Everkinetic](https://github.com/everkinetic/data), CC BY-SA 4.0 (см. `img/LICENSE.md`).
