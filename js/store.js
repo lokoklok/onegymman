@@ -3,7 +3,7 @@ const Store = (() => {
   const KEY = 'onegymman.v1';
   const DEF = () => ({
     v: 1,
-    settings: { rest: 60, sets: 3, reps: 15, sound: true, vibro: true, awake: true },
+    settings: { rest: 60, sets: 3, reps: 15, sound: true, vibro: true, awake: true, cardioMin: 15, cardioKind: 'bike' },
     workouts: [],       // finished
     active: null,       // workout in progress
     weights: [],        // {d: ISO date, kg}

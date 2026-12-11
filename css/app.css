@@ -130,3 +130,25 @@ em.low{color:var(--hot)}
 .pics span{position:absolute;left:10px;bottom:8px;font-size:12px;color:#6b7290;background:#fffc;border-radius:8px;padding:2px 8px}
 .sig a{color:inherit}
 .row .stp{flex:none;width:150px}
+
+/* cardio + pick (v3) */
+.cardio{text-align:center}
+.cd{font-size:72px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1;margin:10px 0}
+.cd.over{color:var(--acc);font-size:48px;animation:blink 1s 6}
+.pbar{height:10px;background:var(--card2);border-radius:6px;overflow:hidden;margin-bottom:6px}
+.pbar i{display:block;height:100%;background:var(--acc);transition:width .5s linear}
+.cardio .row{text-align:left}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.kinds.wrap{flex-wrap:wrap;overflow:visible}
+.stp.cmin{flex:none;max-width:220px}
+.stp.cmin b{flex:1;font-size:20px}
+.pkbar{display:flex;gap:8px;margin-bottom:12px}
+.pk{gap:8px}
+.pkn{flex:1;min-width:0;display:flex;flex-direction:column}
+.pl{color:var(--acc);font-weight:600}
+.plus{width:44px;height:44px;border-radius:50%;background:var(--card2);font-size:22px;font-weight:800;color:var(--acc);flex:none}
+.pk.on .plus{background:var(--acc);color:#11160a;font-size:18px}
+.pk.on .pkn span{color:var(--acc)}
+.pkgo{position:sticky;bottom:calc(10px + var(--sb));z-index:5}
+.pkgo .big{box-shadow:0 10px 30px #000a}
+.big:disabled{background:var(--card2);color:var(--mut)}

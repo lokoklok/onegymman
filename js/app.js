@@ -79,13 +79,36 @@ function switchStage(type) {
 /* ---------- workout ---------- */
 function startWorkout(day) {
   const p = plan(day);
-  D().active = { id: Date.now().toString(36), day, v: p.v, vi: p.vi, absI: p.abs, start: Date.now(), stages: [], ex: p.ids.map(newEx) };
+  D().active = { id: Date.now().toString(36), day, v: p.v, vi: p.vi, absI: p.abs, start: 0, stages: [], ex: [], phase: 'cardio', plan: p.ids, sel: [] };
   Store.save(); keepAwake(); render(); window.scrollTo(0, 0);
+}
+const phase = a => a.phase || 'go';
+const elapsed = a => a.start ? Date.now() - a.start : 0;
+function startCardio() {
+  const a = D().active, st = D().settings, now = Date.now();
+  if (!a.start) a.start = now;
+  a.stages.push({ type: 'cardio', kind: st.cardioKind, start: now, plan: st.cardioMin * 60000 });
+  S.cardioBell = 0; Store.save(); render();
+}
+function endCardio() { const c = curStage(); if (c) c.end = Date.now(); Store.save(); render(); }
+function toPick() {
+  const a = D().active, c = curStage(a);
+  if (c) c.end = Date.now();
+  a.phase = 'pick'; S.cardioBell = 0; Store.save(); render(); window.scrollTo(0, 0);
+}
+function pickGroups(a) { return [...DAYS[a.day].groups, 'abs']; }
+function approvePick() {
+  const a = D().active;
+  if (!a.sel.length) return;
+  if (!a.start) a.start = Date.now();
+  a.ex = a.sel.map(newEx); a.phase = 'go';
+  Store.save(); switchStage('strength'); window.scrollTo(0, 0);
 }
 function finishWorkout() {
   const a = D().active, now = Date.now(), cur = curStage(a);
   if (cur) cur.end = now;
-  a.end = now;
+  if (!a.start) a.start = now;
+  a.end = now; delete a.phase; delete a.plan; delete a.sel;
   a.ex = a.ex.map(x => ({ id: x.id, sets: x.sets.filter(s => s.done) })).filter(x => x.sets.length);
   D().workouts.unshift(a);
   D().rot[a.day] = a.vi;
@@ -96,13 +119,15 @@ function discardWorkout() { D().active = null; stopRest(); Store.save(); release
 
 /* ---------- rest timer ---------- */
 let AC = null;
-function beep() {
+function beep(times) {
   if (!D().settings.sound) return;
+  const seq = times || [0, 0.25, 0.5];
   try {
     AC = AC || new (window.AudioContext || window.webkitAudioContext)();
-    [0, 0.25, 0.5].forEach(t => {
+    if (AC.state === 'suspended') AC.resume();
+    seq.forEach(t => {
       const o = AC.createOscillator(), g = AC.createGain();
-      o.frequency.value = t === 0.5 ? 1320 : 880; o.connect(g); g.connect(AC.destination);
+      o.frequency.value = t === seq[seq.length - 1] ? 1320 : 880; o.connect(g); g.connect(AC.destination);
       g.gain.setValueAtTime(0.25, AC.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + t + 0.18);
       o.start(AC.currentTime + t); o.stop(AC.currentTime + t + 0.2);
     });
@@ -140,7 +165,7 @@ function render() {
   const a = D().active;
   document.body.classList.toggle('training', !!a);
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
-  $('#view').innerHTML = a ? vWorkout(a) : ({ today: vToday, hist: vHist, weight: vWeight, set: vSettings }[S.tab])();
+  $('#view').innerHTML = a ? ({ cardio: vCardio, pick: vPick, go: vWorkout }[phase(a)])(a) : ({ today: vToday, hist: vHist, weight: vWeight, set: vSettings }[S.tab])();
   if (!a && S.tab === 'weight') drawWeightChart();
   tick();
 }
@@ -173,12 +198,49 @@ function vWorkout(a) {
   const kinds = cur && cur.type === 'cardio'
     ? `<div class="kinds">${Object.entries(CARDIO).map(([k, n]) => `<button class="chip ${cur.kind === k ? 'on' : ''}" data-act="kind" data-k="${k}">${n}</button>`).join('')}</div>` : '';
   return `<div class="wtop">
-    <div class="wh"><div><div class="tag">${DAYS[a.day].name} · ${a.v}</div><div class="total" data-total>${hms(Date.now() - a.start)}</div></div>
+    <div class="wh"><div><div class="tag">${DAYS[a.day].name} · ${a.v}</div><div class="total" data-total>${hms(elapsed(a))}</div></div>
       <button class="fin" data-act="finish">Финиш</button></div>
     <div class="stages">${st}</div>${kinds}
   </div>
   <div class="exs">${a.ex.map((x, i) => vExCard(x, i)).join('')}</div>
   <button class="ghost wide" data-act="add">+ Упражнение</button>`;
+}
+
+function wHead(a, step) {
+  return `<div class="wtop"><div class="wh"><div><div class="tag">${DAYS[a.day].name} · ${step}</div><div class="total" data-total>${hms(elapsed(a))}</div></div>
+    <button class="fin" data-act="finish">Финиш</button></div></div>`;
+}
+function vCardio(a) {
+  const st = D().settings, c = curStage(a);
+  if (c && c.type === 'cardio') {
+    const left = c.plan - (Date.now() - c.start), pct = Math.min(100, (Date.now() - c.start) / c.plan * 100);
+    return wHead(a, 'кардио') + `<section class="card cardio">
+      <div class="tag">${CARDIO[c.kind]}</div>
+      <div class="cd ${left <= 0 ? 'over' : ''}" data-cd>${left > 0 ? hms(left) : 'Готово! 🔔'}</div>
+      <div class="pbar"><i data-cdbar style="width:${pct}%"></i></div>
+      <div class="row"><span>Прошло</span><b data-cdel>${hms(Date.now() - c.start)}</b></div>
+      <div class="two"><button class="ghost" data-act="c+5">+5 мин</button><button class="ghost" data-act="cend">Стоп</button></div>
+      <button class="big" data-act="topick">К силовым →</button></section>`;
+  }
+  const done = a.stages.filter(s => s.type === 'cardio');
+  return wHead(a, 'кардио') + `<section class="card">
+    ${done.length ? `<div class="row"><span>Кардио сделано</span><b>${mins(stageTime(a, 'cardio'))}</b></div>` : ''}
+    <h3>Тренажёр</h3>
+    <div class="kinds wrap">${Object.entries(CARDIO).map(([k, n]) => `<button class="chip ${st.cardioKind === k ? 'on' : ''}" data-act="ckind" data-k="${k}">${n}</button>`).join('')}</div>
+    <h3>Время</h3>
+    <div class="stp cmin"><button data-act="cmin-">−</button><b>${st.cardioMin} мин</b><button data-act="cmin+">+</button></div>
+    <button class="big" data-act="cstart">${done.length ? 'Ещё кардио' : 'Старт кардио'}</button>
+    <button class="ghost wide" data-act="topick">${done.length ? 'К силовым →' : 'Без кардио → к силовым'}</button></section>`;
+}
+function vPick(a) {
+  const plan = new Set(a.plan || []);
+  const groups = pickGroups(a).map(g => `<section class="card"><h3>${GROUPS[g]}</h3>${EX.filter(e => e.g === g).map(e => {
+    const n = a.sel.indexOf(e.id);
+    return `<div class="row pk ${n >= 0 ? 'on' : ''}"><div class="pkn" data-act="info" data-id="${e.id}"><span>${esc(e.name)}</span><small class="mut">${esc(e.eq)}${plan.has(e.id) ? ' · <b class="pl">план</b>' : ''}</small></div>
+      <button class="ic" data-act="info" data-id="${e.id}">ⓘ</button><button class="plus" data-act="sel" data-id="${e.id}">${n >= 0 ? n + 1 : '+'}</button></div>`;
+  }).join('')}</section>`).join('');
+  return wHead(a, 'выбор упражнений') + `<div class="pkbar"><button class="chip" data-act="selplan">Взять план (${plan.size})</button>${a.sel.length ? '<button class="chip" data-act="selclr">Сбросить</button>' : ''}</div>`
+    + groups + `<div class="pkgo"><button class="big" data-act="approve" ${a.sel.length ? '' : 'disabled'}>${a.sel.length ? `Утвердить (${a.sel.length})` : 'Выбери упражнения'}</button></div>`;
 }
 
 function vExCard(x, i) {
@@ -236,23 +298,43 @@ function vSettings() {
     <div class="row"><span>Подходов</span>${stp('sets', s.sets, '')}</div>
     <div class="row"><span>Повторов по плану</span>${stp('reps', s.reps, '')}</div>
   </section>
-  <section class="card">${tg('sound', 'Звук после отдыха')}${tg('vibro', 'Вибрация после отдыха')}${tg('awake', 'Экран не гаснет на тренировке')}</section>
+  <section class="card">${tg('sound', 'Звук таймеров')}${tg('vibro', 'Вибрация таймеров')}${tg('awake', 'Экран не гаснет на тренировке')}</section>
   <section class="card"><h3>Копия данных</h3>
     <button class="ghost wide" data-act="export">Сохранить копию в файл</button>
     <label class="ghost wide file">Загрузить копию из файла<input type="file" accept="application/json,.json" id="impF"></label>
     <button class="ghost wide danger" data-act="reset">${S.confirm === 'reset' ? 'Точно стереть всё?' : 'Стереть все данные'}</button>
   </section>
-  <div class="sig">Иллюстрации: <a href="https://github.com/everkinetic/data">Everkinetic</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a><br>&lt;by IliyaZamxsh/&gt; · v2</div>`;
+  <div class="sig">Иллюстрации: <a href="https://github.com/everkinetic/data">Everkinetic</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a><br>&lt;by IliyaZamxsh/&gt; · v3</div>`;
 }
 
 /* ---------- sheets ---------- */
 function openSheet(html, after) {
   const sh = $('#sheet');
+  if (!sh.classList.contains('on')) history.pushState({ sheet: 1, tab: S.tab }, '');
   sh.innerHTML = `<div class="sbg" data-act="close"></div><div class="sbox"><div class="grab"></div>${html}</div>`;
   sh.classList.add('on');
   if (after) after(sh);
 }
-function closeSheet() { const sh = $('#sheet'); sh.classList.remove('on'); sh.innerHTML = ''; S.confirm = null; }
+function closeSheet(fromBack) {
+  const sh = $('#sheet'), was = sh.classList.contains('on');
+  sh.classList.remove('on'); sh.innerHTML = ''; S.confirm = null;
+  if (was && !fromBack && history.state && history.state.sheet) { S.skipPop = 1; history.back(); }
+}
+function setTab(t) {
+  if (t === S.tab) return;
+  const st = history.state;
+  if (t === 'today') { if (st && st.tab && st.tab !== 'today') { S.skipPop = 1; history.back(); } }
+  else if (S.tab === 'today') history.pushState({ tab: t }, '');
+  else history.replaceState({ tab: t }, '');
+  S.tab = t;
+}
+// Android "Back": close the open window first, then go back to "Сегодня", only then leave the app
+window.addEventListener('popstate', () => {
+  if (S.skipPop) { S.skipPop = 0; return; }
+  if ($('#sheet').classList.contains('on')) { closeSheet(true); return; }
+  const t = (history.state && history.state.tab) || 'today';
+  if (t !== S.tab && !D().active) { S.tab = t; S.pick = null; S.confirm = null; render(); window.scrollTo(0, 0); }
+});
 
 function infoSheet(id) {
   const e = EXMAP[id];
@@ -313,7 +395,23 @@ function drawWeightChart() {
 function tick() {
   const a = D().active;
   if (a) {
-    const t = document.querySelector('[data-total]'); if (t) t.textContent = hms(Date.now() - a.start);
+    const t = document.querySelector('[data-total]'); if (t) t.textContent = hms(elapsed(a));
+    const c = curStage(a);
+    if (c && c.type === 'cardio' && c.plan) {
+      const run = Date.now() - c.start, left = c.plan - run;
+      if (left <= 0 && S.cardioBell !== c.start) {
+        S.cardioBell = c.start;
+        beep([0, 0.3, 0.6, 1.2, 1.5, 1.8]);
+        if (D().settings.vibro && navigator.vibrate) navigator.vibrate([600, 200, 600, 200, 600]);
+        if (phase(a) === 'cardio') render();
+      }
+      const cd = document.querySelector('[data-cd]');
+      if (cd) {
+        if (left > 0) cd.textContent = hms(left); else if (!cd.classList.contains('over')) { cd.classList.add('over'); cd.textContent = 'Готово! 🔔'; }
+        document.querySelector('[data-cdbar]').style.width = Math.min(100, run / c.plan * 100) + '%';
+        document.querySelector('[data-cdel]').textContent = hms(run);
+      }
+    }
     document.querySelectorAll('[data-st-t]').forEach(el => el.textContent = hms(stageTime(a, el.dataset.stT)));
   }
   drawRest();
@@ -328,10 +426,20 @@ document.addEventListener('click', e => {
   const x = a && !isNaN(i) ? a.ex[i] : null, s = x && !isNaN(j) ? x.sets[j] : null;
   const ex = x ? EXMAP[x.id] : null;
   switch (act) {
-    case 'tab': S.tab = b.dataset.tab; S.pick = null; S.confirm = null; render(); window.scrollTo(0, 0); break;
+    case 'tab': setTab(b.dataset.tab); S.pick = null; S.confirm = null; render(); window.scrollTo(0, 0); break;
     case 'pick': S.pick = b.dataset.day; render(); break;
     case 'start': S.pick = null; startWorkout(b.dataset.day); break;
     case 'stage': switchStage(b.dataset.st); break;
+    case 'ckind': D().settings.cardioKind = b.dataset.k; Store.save(); render(); break;
+    case 'cmin-': case 'cmin+': { const st = D().settings; st.cardioMin = Math.min(90, Math.max(5, st.cardioMin + (act === 'cmin+' ? 5 : -5))); Store.save(); render(); break; }
+    case 'cstart': startCardio(); break;
+    case 'c+5': { const c = curStage(); if (c) { c.plan += 300000; if (S.cardioBell === c.start) S.cardioBell = 0; } Store.save(); render(); break; }
+    case 'cend': endCardio(); break;
+    case 'topick': toPick(); break;
+    case 'sel': { const k = a.sel.indexOf(b.dataset.id); if (k >= 0) a.sel.splice(k, 1); else a.sel.push(b.dataset.id); Store.save(); render(); break; }
+    case 'selplan': (a.plan || []).forEach(id => { if (!a.sel.includes(id)) a.sel.push(id); }); Store.save(); render(); break;
+    case 'selclr': a.sel = []; Store.save(); render(); break;
+    case 'approve': approvePick(); break;
     case 'kind': curStage().kind = b.dataset.k; Store.save(); render(); break;
     case 'w-': case 'w+': s.w = Math.max(0, Math.round((s.w + (act === 'w+' ? ex.step : -ex.step)) * 100) / 100); s.done = false; Store.save(); rerenderEx(i); break;
     case 'r-': case 'r+': s.r = Math.max(0, s.r + (act === 'r+' ? 1 : -1) * (ex.type === 'time' ? 5 : 1)); s.done = false; Store.save(); rerenderEx(i); break;
@@ -348,9 +456,10 @@ document.addEventListener('click', e => {
     case 'rmex': a.ex.splice(i, 1); Store.save(); render(); break;
     case 'swap': pickSheet('Заменить на', EX.filter(q => q.g === ex.g && !a.ex.some(y => y.id === q.id)).map(q => q.id), 'doswap', i); break;
     case 'doswap': a.ex[i] = newEx(b.dataset.id); Store.save(); closeSheet(); render(); break;
-    case 'add': pickSheet('Добавить упражнение', EX.filter(q => !a.ex.some(y => y.id === q.id)).map(q => q.id), 'doadd'); break;
+    case 'add': { const gs = pickGroups(a), rest = EX.filter(q => !a.ex.some(y => y.id === q.id));
+      pickSheet('Добавить упражнение', [...rest.filter(q => gs.includes(q.g)), ...rest.filter(q => !gs.includes(q.g))].map(q => q.id), 'doadd'); break; }
     case 'doadd': a.ex.push(newEx(b.dataset.id)); Store.save(); closeSheet(); render(); setTimeout(() => document.getElementById('ex' + (a.ex.length - 1))?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); break;
-    case 'info': closeSheet(); infoSheet(b.dataset.id); break;
+    case 'info': infoSheet(b.dataset.id); break;
     case 'close': closeSheet(); break;
     case 'finish': S.confirm = null; finishSheet(); break;
     case 'save': finishWorkout(); break;
